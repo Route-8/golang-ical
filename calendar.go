@@ -6,10 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"strconv"
 	"time"
-
-	tz "github.com/tkuchiki/go-timezone"
 )
 
 type ComponentType string
@@ -458,75 +455,6 @@ func (calendar *Calendar) extractTimezones() {
 			calendar.Timezones[name] = location
 		}
 	}
-}
-
-func vtimezoneToLocation(vtz *VTimezone) (string, *time.Location) {
-	// Extract custom timezone name
-	prop := vtz.GetProperty(ComponentProperty(PropertyTzid))
-	if prop == nil {
-		return "", nil
-	}
-	name := prop.Value
-
-	// Check for a single timezone
-	// TODO - Need to grab an example of a single timezone to implement this one. Might be handled by the next section.
-
-	// Extract timezone offsets
-	var err error
-	var offsetSTD, offsetDST int
-	for _, sc := range vtz.SubComponents() {
-		switch sc := sc.(type) {
-		case *Standard:
-			offset := sc.GetProperty(ComponentProperty(PropertyTzoffsetto))
-			offsetSTD, err = strconv.Atoi(offset.Value)
-			if err != nil {
-				fmt.Println("error parsing VTimezone standard offset: %w", err)
-			}
-		case *Daylight:
-			offset := sc.GetProperty(ComponentProperty(PropertyTzoffsetto))
-			offsetDST, err = strconv.Atoi(offset.Value)
-			if err != nil {
-				fmt.Println("error parsing VTimezone daylight offset: %w", err)
-			}
-		}
-	}
-	offsetSTD = ((offsetSTD / 100) * 60 * 60) + ((offsetSTD % 100) * 60)
-	offsetDST = ((offsetDST / 100) * 60 * 60) + ((offsetDST % 100) * 60)
-
-	// Loop through TZ Database and find something that matches
-	tzDatabase := tz.New()
-	var location *time.Location
-	for tzid, tz := range tzDatabase.TzInfos() {
-		if tz.IsDeprecated() || tz.LastDST() < time.Now().Year() {
-			continue
-		}
-		nameMatch := false
-		timeMatch := false
-
-		// Check for a name match
-		if tzid == name || tz.LongGeneric() == name || tz.LongStandard() == name || tz.LongDaylight() == name {
-			nameMatch = true
-		}
-
-		// Check for a time match
-		if tz.StandardOffset() == offsetSTD && tz.DaylightOffset() == offsetDST {
-			timeMatch = true
-		}
-
-		if nameMatch && timeMatch {
-			// Both name and time match, use this immediately
-			location, _ = time.LoadLocation(tzid)
-			return name, location
-		} else if nameMatch {
-			// Name matches, this takes priority
-			location, _ = time.LoadLocation(tzid)
-		} else if timeMatch && location == nil {
-			// Time matches, last resort
-			location, _ = time.LoadLocation(tzid)
-		}
-	}
-
-	return name, location
 }
 
 func ParseCalendar(r io.Reader) (*Calendar, error) {

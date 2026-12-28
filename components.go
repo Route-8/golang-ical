@@ -221,7 +221,10 @@ func GetTimeFromProp(timeVal string, prop *IANAProperty, timezones map[string]*t
 			// Not found in custom timezones, try to parse directly
 			propLoc, tzErr = time.LoadLocation(timezoneID)
 			if tzErr != nil {
-				return time.Time{}, tzErr
+				// Not an IANA name either; it may be a Windows zone ID with no VTIMEZONE
+				if propLoc = windowsLocation(timezoneID); propLoc == nil {
+					return time.Time{}, tzErr
+				}
 			}
 		}
 	}
